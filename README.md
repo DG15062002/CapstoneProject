@@ -1,16 +1,36 @@
+# Capstone Project
+
 The supplied brief covers **Part A: Ingest, Validate and Clean**, **Part B: Relational Layer and SQL Answers**, and **Part C: Statistical Analysis and Charts**. Parts D–E are not included.
 
-### **A-1. Audit findings**
+## Part A — Ingest, Validate and Clean
+
+### How to run
+
+From the project root, activate the Python 3.12 virtual environment, then run:
+
+```sh
+python3 -m pip install -r requirements.txt
+unset CARE_API_TOKEN
+python3 generate_data.py
+python3 part_a_ingest.py
+python3 part_a_clean.py
+```
+
+### Validation
+
+Check the generated reports and clean outputs against the Part A acceptance criteria. The clean files should contain 2,388 subscribers and 3,568 tickets; the validation report should show zero clean-schema violations; and the two cleaning-run SHA-256 hashes should match.
+
+### A-1. Audit findings
 
 The three most consequential findings are the 1,136 raw contract values that violate the allowed labels, the 90 missing tenure values, and the 60 missing monthly charges. Unnormalized contract labels would split the same contract type into multiple categories, distorting its relationship with churn. Missing tenure and monthly charges would weaken the model’s ability to learn how subscriber tenure and price relate to churn.
 
-### **A-2. Imputation trade-off**
+### A-2. Imputation trade-off
 
 I used the plan median to impute `monthly_charges_inr`, which had an MAE of INR 50.25 per subscriber. Using the global mean (MAE INR 194.38) instead would cost an additional INR 144.13 per subscriber in average absolute error; using the global median (MAE INR 187.15) would cost an additional INR 136.90. A global median could be preferable for a plan with very few observed charges, where its plan-specific median may be unstable.
 
 ## Part B — Relational Layer and SQL Answers
 
-### How to run Part B
+### How to run
 
 Run these commands from the project root in the activated Python 3.12 virtual environment:
 
@@ -21,7 +41,9 @@ cp outputs/sql_q09_features.csv outputs/subscriber_features.csv
 python3 part_b_reconcile.py
 ```
 
-The database is written to `data/care.db`. The scripts write the row counts, constraint checks, query results, feature table, reconciliation results, and engine timings under `outputs/`.
+### Validation
+
+Check the Part B reports and query outputs against the acceptance criteria. The database counts should be plans 8, subscribers 2,388, agents 30, tickets 3,568, and monthly usage 14,328. All five constraint tests should raise the required integrity errors; the defaults test should record `country=India;support_calls_30d=0`; q01’s unpaged count should be 31; and all six SQL reconciliation rows should show `match=true`. Confirm that `outputs/subscriber_features.csv` has 2,388 rows in subscriber ID order and that the required q01–q09 values match the brief.
 
 ### B-1. Trade-off
 
@@ -39,7 +61,7 @@ For q05, `UNION ALL` returns **1,501** rows because it keeps subscribers who app
 
 ## Part C — Statistical Analysis and Charts
 
-### How to run Part C
+### How to run
 
 From the project root in the activated `.venv312` environment, run:
 
@@ -50,7 +72,24 @@ set -o pipefail
 python3 -m pytest -q tests/test_charts.py 2>&1 | tee outputs/pytest_charts.txt
 ```
 
-The tests use Matplotlib’s Agg backend and close every figure. The chart functions return figures and do not save rendered images.
+The chart functions return Matplotlib figures and do not save rendered images. The tests use the Agg backend and close every figure.
+
+### Validation
+
+Check the output files against the Part C acceptance criteria:
+
+```sh
+cat outputs/descriptives.csv
+cat outputs/outliers.csv
+cat outputs/sampling.csv
+cat outputs/clt.json
+cat outputs/hypothesis_tests.csv
+cat outputs/confidence_intervals.csv
+cat outputs/error_rates.csv
+cat outputs/pytest_charts.txt
+```
+
+The descriptive count should be 3,492. The IQR outlier counts should be 254, 160, and 34; the z-score count should be 64. Confirm the sampling, CLT, hypothesis-test, confidence-interval, and error-rate results meet the specified bands. The pytest log should report all three tests passed. No rendered chart image should be committed.
 
 ### C-1. Hypothesis tests
 
@@ -73,20 +112,3 @@ At a true mean of 24 hours, the measured Type I error rate was **0.0685** with 4
 ### C-4. Outlier-review rule
 
 I would use the 1.5×IQR rule to send **160** unusually slow tickets for manual review. The stricter 3×IQR rule sends only **34**, reducing review effort but missing 126 tickets flagged by the 1.5× rule. The looser 1×IQR rule sends **254**, adding 94 more tickets to review and increasing workload; it may catch more moderately slow cases.
-
-### Part C validation
-
-After the commands finish, check these files against the Part C acceptance values in the brief:
-
-```sh
-cat outputs/descriptives.csv
-cat outputs/outliers.csv
-cat outputs/sampling.csv
-cat outputs/clt.json
-cat outputs/hypothesis_tests.csv
-cat outputs/confidence_intervals.csv
-cat outputs/error_rates.csv
-cat outputs/pytest_charts.txt
-```
-
-Confirm the descriptive count is 3,492; IQR outlier counts are 254, 160, and 34, with 64 z-score outliers; the hypothesis-test decisions and confidence intervals match the required bands; all three chart tests pass; and the convenience and stratified sample checks meet their specified bounds. `outputs/pytest_charts.txt` should end with the pytest line showing all tests passed. No rendered chart image should be committed.
