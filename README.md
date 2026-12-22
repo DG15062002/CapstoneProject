@@ -1,4 +1,4 @@
-The supplied brief covers **Part A: Ingest, Validate and Clean** and **Part B: Relational Layer and SQL Answers**. Parts C–E are not included.
+The supplied brief covers **Part A: Ingest, Validate and Clean**, **Part B: Relational Layer and SQL Answers**, and **Part C: Statistical Analysis and Charts**. Parts D–E are not included.
 
 ### **A-1. Audit findings**
 
@@ -36,3 +36,57 @@ For q05, `UNION ALL` returns **1,501** rows because it keeps subscribers who app
 - `unique_phone`: The unique constraint prevented two subscriber records from sharing a phone number. Without it, phone-based contact or identity matching could reach the wrong account.
 - `not_null_name`: The `NOT NULL` constraint prevented a subscriber from being stored without a name. Without it, reports and support workflows could contain an unidentified subscriber.
 - `fk_unknown_subscriber`: The foreign key prevented a ticket from referencing subscriber `S9999`, which does not exist. Without it, ticket metrics could include an orphan ticket that cannot be joined to a subscriber.
+
+## Part C — Statistical Analysis and Charts
+
+### How to run Part C
+
+From the project root in the activated `.venv312` environment, run:
+
+```sh
+python3 -m pip install -r requirements.txt
+python3 part_c_stats.py
+set -o pipefail
+python3 -m pytest -q tests/test_charts.py 2>&1 | tee outputs/pytest_charts.txt
+```
+
+The tests use Matplotlib’s Agg backend and close every figure. The chart functions return figures and do not save rendered images.
+
+### C-1. Hypothesis tests
+
+- **T1:** H0: mean closed-ticket resolution time is 24 hours; H1: it is different from 24 hours. A one-sample t-test fits one sample compared with a fixed target; we reject H0, so the average is not 24 hours.
+- **T2:** H0: weekday and weekend mean resolution times are equal; H1: they differ. A two-sample t-test fits two independent groups; we fail to reject H0, so this study does not show a weekday/weekend difference.
+- **T3:** H0: agents’ mean `hours_before - hours_after` is zero; H1: it is not zero. A paired t-test fits measurements on the same 30 agents before and after; we reject H0, so the average before/after difference is not zero.
+- **T4:** H0: the four metro cities have equal mean closed-ticket resolution times; H1: at least one city mean differs. One-way ANOVA compares more than two independent group means; we reject H0, so average resolution time differs across at least one metro city.
+- **T5:** H0: ticket channel mix is independent of metro city; H1: channel mix depends on city. A chi-square test of independence fits counts in a city-by-channel table; we reject H0, so channel mix varies by metro city.
+
+### C-2. Error rates and sample size
+
+At a true mean of 24 hours, the measured Type I error rate was **0.0685** with 40 tickets and **0.0555** with 160 tickets. At a true mean of 28 hours, power (1 − Type II error rate) was **0.26** with 40 tickets and **0.8915** with 160 tickets. Moving from 40 to 160 tickets means reviewing **120 extra tickets per study**; it raises power substantially in this simulation.
+
+### C-3. Chart choices
+
+- **Metro city bar chart:** For care managers comparing typical resolution time across four metro cities. It shows mean resolution time from about 23.5 hours in Bengaluru to about 30.1 hours in Hyderabad. Bars suit a direct comparison of category means and start at zero.
+- **Resolution-time histogram:** For operations staff inspecting the distribution of closed-ticket resolution times. The median is about 21.9 hours, with a long right tail. A histogram shows the shape and spread of a continuous measure.
+- **Feature correlation heatmap:** For the analytics team reviewing relationships among the numeric subscriber features. It displays the pairwise correlations among the numeric columns in the feature table. A heatmap makes the full correlation matrix easy to scan for stronger positive and negative relationships.
+
+### C-4. Outlier-review rule
+
+I would use the 1.5×IQR rule to send **160** unusually slow tickets for manual review. The stricter 3×IQR rule sends only **34**, reducing review effort but missing 126 tickets flagged by the 1.5× rule. The looser 1×IQR rule sends **254**, adding 94 more tickets to review and increasing workload; it may catch more moderately slow cases.
+
+### Part C validation
+
+After the commands finish, check these files against the Part C acceptance values in the brief:
+
+```sh
+cat outputs/descriptives.csv
+cat outputs/outliers.csv
+cat outputs/sampling.csv
+cat outputs/clt.json
+cat outputs/hypothesis_tests.csv
+cat outputs/confidence_intervals.csv
+cat outputs/error_rates.csv
+cat outputs/pytest_charts.txt
+```
+
+Confirm the descriptive count is 3,492; IQR outlier counts are 254, 160, and 34, with 64 z-score outliers; the hypothesis-test decisions and confidence intervals match the required bands; all three chart tests pass; and the convenience and stratified sample checks meet their specified bounds. `outputs/pytest_charts.txt` should end with the pytest line showing all tests passed. No rendered chart image should be committed.
