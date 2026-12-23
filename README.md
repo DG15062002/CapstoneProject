@@ -112,3 +112,49 @@ At a true mean of 24 hours, the measured Type I error rate was **0.0685** with 4
 ### C-4. Outlier-review rule
 
 I would use the 1.5×IQR rule to send **160** unusually slow tickets for manual review. The stricter 3×IQR rule sends only **34**, reducing review effort but missing 126 tickets flagged by the 1.5× rule. The looser 1×IQR rule sends **254**, adding 94 more tickets to review and increasing workload; it may catch more moderately slow cases.
+
+## Part D — Churn Model, Leakage Check and Outreach Threshold
+
+### How to run
+
+From the project root in the activated `.venv312` environment, first install the Part D dependencies and then run the model script:
+
+```sh
+python3 -m pip install -r requirements.txt
+python3 part_d_model.py
+```
+
+The script reads `outputs/subscriber_features.csv` in file order and writes the Part D model, leakage, threshold, coefficient, and score outputs under `outputs/`.
+
+### Validation
+
+Check these outputs against the Part D brief:
+
+- `split_and_baseline.json`: train/test rows are 1,910/478; churners are 265/66; lazy accuracy is 0.8619 (±0.0001) and recall is 0; SMOTE counts are 3,290 rows and 1,645 churners.
+- `leakage_scan.csv`: exactly 11 rows. `retention_offer_declined` (0.923) and `cancellation_reason` (1.000) are flagged; all nine clean features are below 0.90 and within ±0.005 of the reference AUCs.
+- `leakage_model_comparison.csv`: clean test AUC is 0.84–0.88; with-leaks AUC is at least 0.99; for the leaked model, the largest absolute coefficient is at least 10× the median absolute value of the other coefficients.
+- `model_comparison.csv`: exactly 16 rows; means for F1, AUC, and training accuracy match the brief within ±0.02. Logistic regression has the highest mean CV AUC. `cv_auc_low` and `cv_auc_high` are the mean minus/plus two sample standard deviations. Unlimited trees and larger forests should have training accuracy at least 0.98 while CV accuracy is at most 0.90.
+- `imbalance_comparison.csv`: metrics match within ±0.02. Class weighting has recall above 0.60 and at least 0.25 above the uncorrected model; uncorrected accuracy exceeds class-weighted accuracy.
+- `threshold_table.csv` has 13 rows; at threshold 0.30, TP/FP/FN are 37/33/29 (±1), net value is INR 27,160 (±1,500), and every net value follows the stated formula. `chosen_threshold.json` has a net-value threshold from 0.25 to 0.35; the F1-optimal threshold is 0.25 or 0.30. Recomputing the same rows with contact cost INR 1,000 moves the best threshold to 0.70 or beyond the grid.
+- `lr_coefficients.csv` has 12 rows. Tenure, autopay, usage change, one-year contract, and two-year contract coefficients are negative; monthly charges, support calls, and ticket count are positive.
+- `churn_scores.csv` has 2,388 rows. `churn_scores_summary.json` has OOF AUC 0.85–0.89; with threshold 0.30, High/Medium/Low row counts are 352/260/1,776 (±15), High churn rate is at least 0.50, and Low churn rate is at most 0.08.
+
+### D-1. Leakage check
+
+`retention_offer_declined` and `cancellation_reason` are leakage candidates: they record actions or outcomes associated with retention or cancellation that may only become known after the moment when the model is meant to predict churn. In production, require every feature to have an availability timestamp no later than the prediction timestamp, and flag columns whose data is populated only after that point.
+
+### D-2. Model choice
+
+I would ship logistic regression: its mean cross-validated AUC is 0.878, with a mean ± 2 SD range of 0.823–0.934, and its mean F1 is 0.545. Its training accuracy (0.902) is close to its cross-validated accuracy (0.898), suggesting a small train-to-validation gap. I would reject the unlimited entropy tree (AUC 0.671, range 0.649–0.692; training accuracy 1.000 versus cross-validated accuracy 0.842) because it fits the training folds perfectly but generalizes much less well. I would also reject 3-neighbor KNN (AUC 0.735, range 0.661–0.810; F1 0.382) because its validation results are substantially weaker than logistic regression. Logistic regression is less flexible for nonlinear patterns, and its mean fit time (0.0056 seconds) is slightly longer than 3-neighbor KNN (0.0042 seconds), but both are fast here; the small train-to-validation gap lowers its measured overfitting risk.
+
+### D-3. Imbalance trade-off
+
+For a retention call list, I would ship the class-weighted logistic model because recall rises from 0.348 without correction to 0.758 with class weighting. That means the model catches more churners, at the cost of lower accuracy (0.791 instead of 0.885) and lower precision (0.373 instead of 0.657), so more contacted subscribers will not churn.
+
+### D-4. Outreach threshold
+
+The net-value threshold is 0.30, worth about INR 27,160 on the 478 test subscribers. The F1-optimal threshold is 0.25; its net value is about INR 26,700, so choosing it loses about INR 460 against the net-value threshold. If contact cost doubles to INR 1,000, recomputing the same 13 thresholds moves the best choice to 0.70, the highest threshold tested (or beyond the grid if the maximum lies above 0.70).
+
+### D-5. Coefficients
+
+The positive coefficient for `monthly_charges_inr` (about 0.90) supports reviewing high-charge accounts for retention outreach, while the negative coefficient for `usage_change_pct` (about −0.94) suggests that lower recent usage is associated with higher predicted churn, so a usage drop could trigger a check-in. These are associations in this fitted model; the coefficients do not prove that changing price or usage will cause churn to change.
