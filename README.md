@@ -2,19 +2,36 @@
 
 The supplied brief covers **Part A-E**: data ingestion and cleaning, the relational layer, statistical analysis and charts, churn modeling, and the care assistant.
 
-## Part A — Ingest, Validate and Clean
+## How to run
 
-### How to run
-
-From the project root, activate the Python 3.12 virtual environment, then run:
+From the repository root, activate the Python 3.12 virtual environment, then run these commands in order:
 
 ```sh
+source .venv312/bin/activate
 python3 -m pip install -r requirements.txt
 unset CARE_API_TOKEN
 python3 generate_data.py
 python3 part_a_ingest.py
 python3 part_a_clean.py
+python3 build_db.py
+python3 run_queries.py
+cp outputs/sql_q09_features.csv outputs/subscriber_features.csv
+python3 part_b_reconcile.py
+python3 part_c_stats.py
+set -o pipefail
+python3 -m pytest -q tests/test_charts.py 2>&1 | tee outputs/pytest_charts.txt
+python3 part_d_model.py
+python3 part_e_extract.py
+python3 rag.py
+python3 guards.py
+python3 -m pytest -q tests/test_app.py 2>&1 | tee outputs/pytest_app.txt
+python3 part_e_queue.py
 ```
+
+All Part E components run offline using `mock_llm.py`; the Streamlit app is tested locally and does not create a public address.
+
+## Part A — Ingest, Validate and Clean
+
 
 ### Validation
 
@@ -30,16 +47,6 @@ I used the plan median to impute `monthly_charges_inr`, which had an MAE of INR 
 
 ## Part B — Relational Layer and SQL Answers
 
-### How to run
-
-Run these commands from the project root in the activated Python 3.12 virtual environment:
-
-```sh
-python3 build_db.py
-python3 run_queries.py
-cp outputs/sql_q09_features.csv outputs/subscriber_features.csv
-python3 part_b_reconcile.py
-```
 
 ### Validation
 
@@ -61,18 +68,8 @@ For q05, `UNION ALL` returns **1,501** rows because it keeps subscribers who app
 
 ## Part C — Statistical Analysis and Charts
 
-### How to run
-
-From the project root in the activated `.venv312` environment, run:
-
-```sh
-python3 -m pip install -r requirements.txt
-python3 part_c_stats.py
-set -o pipefail
-python3 -m pytest -q tests/test_charts.py 2>&1 | tee outputs/pytest_charts.txt
-```
-
 The chart functions return Matplotlib figures and do not save rendered images. The tests use the Agg backend and close every figure.
+
 
 ### Validation
 
@@ -115,16 +112,6 @@ I would use the 1.5×IQR rule to send **160** unusually slow tickets for manual 
 
 ## Part D — Churn Model, Leakage Check and Outreach Threshold
 
-### How to run
-
-From the project root in the activated `.venv312` environment, first install the Part D dependencies and then run the model script:
-
-```sh
-python3 -m pip install -r requirements.txt
-python3 part_d_model.py
-```
-
-The script reads `outputs/subscriber_features.csv` in file order and writes the Part D model, leakage, threshold, coefficient, and score outputs under `outputs/`.
 
 ### Validation
 
@@ -161,21 +148,6 @@ The positive coefficient for `monthly_charges_inr` (about 0.90) supports reviewi
 
 ## Part E — Care Assistant, Guard Rails and Priority Queue
 
-### How to run
-
-From the project root in the activated `.venv312` environment, install the dependencies and run each offline report in order:
-
-```sh
-python3 -m pip install -r requirements.txt
-python3 part_e_extract.py
-python3 rag.py
-python3 guards.py
-set -o pipefail
-python3 -m pytest -q tests/test_app.py 2>&1 | tee outputs/pytest_app.txt
-python3 part_e_queue.py
-```
-
-The extraction, retrieval, guard, Streamlit app and queue use `mock_llm.py` locally. They require no API key or runtime network connection. The Streamlit app is tested locally with AppTest; it does not create or record a public address.
 
 ### Validation
 
